@@ -208,7 +208,7 @@ def enrich_csv(input_path: str):
             print("ERROR: CSV must have a 'title' column.")
             sys.exit(1)
         rows = list(reader)
-        fieldnames = list(reader.fieldnames) + ["upc", "ean", "brickset_name"]
+        fieldnames = list(reader.fieldnames) + ["matched_set_number", "upc", "ean", "brickset_name"]
 
     matched = 0
     not_found = 0
@@ -220,7 +220,7 @@ def enrich_csv(input_path: str):
         set_number = extract_set_number(title)
 
         if not set_number:
-            row["upc"], row["ean"], row["brickset_name"] = "", "", ""
+            row["matched_set_number"], row["upc"], row["ean"], row["brickset_name"] = "", "", "", ""
             not_found += 1
             print(f"[{i}/{len(rows)}] no set number found in: {title[:60]}")
             continue
@@ -235,12 +235,14 @@ def enrich_csv(input_path: str):
             cache_set(conn, set_number, result["found"], result.get("name"), result.get("upc"), result.get("ean"))
             time.sleep(0.3)
 
+        row["matched_set_number"] = set_number
+
         if result["found"] and result.get("upc"):
             row["upc"] = result.get("upc") or ""
             row["ean"] = result.get("ean") or ""
             row["brickset_name"] = result.get("name") or ""
             matched += 1
-            print(f"[{i}/{len(rows)}] {set_number} -> UPC {result.get('upc')} ({'cache' if cached else 'api'})")
+            print(f"[{i}/{len(rows)}] {set_number} -> UPC {result.get('upc')} | {result.get('name')} ({'cache' if cached else 'api'})")
         else:
             row["upc"], row["ean"], row["brickset_name"] = "", "", ""
             not_found += 1

@@ -15,7 +15,6 @@ Run:
 """
 
 import os
-import io
 import csv
 import json
 import threading
@@ -74,31 +73,27 @@ job_state = {
 }
 
 
-class LogCapture(io.TextIOBase):
-    """Wraps stdout permanently (installed once at startup) and appends
-    each line to job_state['logs'] as it's written, while still echoing to
-    the real terminal. Installed once, never swapped per-job, so it's safe
-    even though Flask's request-handling thread and the background job
-    thread can both be writing concurrently."""
-    def __init__(self, real_stdout):
-        self.real_stdout = real_stdout
-        self.buffer = ""
+import builtins
 
-    def write(self, s):
-        self.real_stdout.write(s)
-        self.buffer += s
-        while "\n" in self.buffer:
-            line, self.buffer = self.buffer.split("\n", 1)
-            job_state["logs"].append(line)
-        return len(s)
-
-    def flush(self):
-        self.real_stdout.flush()
+_original_print = builtins.print
 
 
-import sys as _sys
-if not isinstance(_sys.stdout, LogCapture):
-    _sys.stdout = LogCapture(_sys.stdout)
+def tracked_print(*args, **kwargs):
+    """Overrides the built-in print() so every print() call in our own code
+    (scrape_ebay.py, bulk_sync_brickset.py, enrich_brickset.py) also lands
+    in job_state['logs'] for the browser to poll. Deliberately does NOT
+    touch sys.stdout — Flask/Werkzeug write their own startup banner and
+    internal messages via click.echo(), which manages sys.stdout in ways
+    that broke when a previous version of this code wrapped sys.stdout
+    directly. Overriding print() instead avoids that collision entirely."""
+    _original_print(*args, **kwargs)
+    sep = kwargs.get("sep", " ")
+    message = sep.join(str(a) for a in args)
+    for line in message.split("\n"):
+        job_state["logs"].append(line)
+
+
+builtins.print = tracked_print
 
 
 def run_job(job_type: str, target_fn, *args, **kwargs):

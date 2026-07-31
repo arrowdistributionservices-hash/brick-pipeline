@@ -1,0 +1,6 @@
+buyingFormat,condition,currency,imageUrl,itemId,price,priceText,shipping,soldCount,soldDate,title,url,watchers
+Auction,New,USD,http://example.com/1.jpg,111,899.99,$899.99,Free,12,2026-07-01,LEGO Star Wars AT-RTN Attack 75444 297pcs 7+ Mandalorian Grogu Brick Separator,http://example.com/1,5
+FixedPrice,New,USD,http://example.com/2.jpg,222,649.99,$649.99,Free,3,2026-07-05,LEGO STAR WARS STORMTROOPER HELMET (75276) 647 PIECES 18+ NIB RETIRED,http://example.com/2,2
+FixedPrice,Used,USD,http://example.com/3.jpg,333,459.99,$459.99,5.99,7,2026-07-10,NISB - LEGO Star Wars Ahsoka Tano's T-6 Jedi Shuttle (75362) - Free Shipping,http://example.com/3,9
+Auction,New,USD,http://example.com/4.jpg,444,199.99,$199.99,Free,1,2026-06-20,LEGO Star Wars Sith Infiltrator 7151 1999,http://example.com/4,1
+FixedPrice,New,USD,http://example.com/5.jpg,555,29.99,$29.99,4.99,20,2026-07-15,Lot of assorted LEGO bricks and pieces bulk,http://example.com/5,0

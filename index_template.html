@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Brick Pipeline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #14171C;
+    --panel: #1B1F26;
+    --panel-raised: #21262F;
+    --border: #2A2F38;
+    --text: #E8E6E1;
+    --text-dim: #8B93A1;
+    --accent: #F2B705;
+    --accent-dim: #7A6218;
+    --brick: #D0392B;
+    --success: #4CAF6D;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'IBM Plex Sans', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.5;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 0 24px 80px; }
+
+  .hero {
+    background: linear-gradient(160deg, #191D24 0%, #12151A 100%);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 48px 44px;
+    margin: 32px 0 28px;
+  }
+  .eyebrow {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent);
+    background: rgba(242, 183, 5, 0.1);
+    border: 1px solid rgba(242, 183, 5, 0.25);
+    padding: 6px 12px;
+    border-radius: 100px;
+    margin-bottom: 22px;
+  }
+  h1 {
+    font-family: 'Fraunces', serif;
+    font-weight: 600;
+    font-size: 44px;
+    line-height: 1.08;
+    margin: 0 0 16px;
+    letter-spacing: -0.01em;
+    max-width: 14ch;
+  }
+  .subtitle { color: var(--text-dim); font-size: 15.5px; max-width: 52ch; }
+
+  .settings-toggle {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 8px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    margin-top: 20px;
+  }
+  .settings-toggle:hover { border-color: var(--text-dim); color: var(--text); }
+
+  .settings-panel {
+    display: none;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 24px;
+    margin-top: 16px;
+  }
+  .settings-panel.open { display: block; }
+  .settings-panel h3 { margin-top: 0; font-size: 14px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); }
+
+  .step {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    margin-bottom: 20px;
+    overflow: hidden;
+  }
+  .step-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--border);
+  }
+  .step-num {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--bg);
+    background: var(--accent);
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .step-title { font-size: 17px; font-weight: 600; }
+  .step-desc { color: var(--text-dim); font-size: 13px; margin-top: 2px; }
+  .step-body { padding: 24px; }
+
+  label {
+    display: block;
+    font-family: var(--mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-dim);
+    margin-bottom: 6px;
+  }
+  input[type=text], input[type=number], input[type=password] {
+    width: 100%;
+    background: var(--panel-raised);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 12px;
+    border-radius: 6px;
+    font-family: var(--sans);
+    font-size: 14px;
+    margin-bottom: 16px;
+  }
+  input:focus { outline: none; border-color: var(--accent); }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+
+  button.primary {
+    background: var(--accent);
+    color: #1A1500;
+    border: none;
+    font-family: var(--sans);
+    font-weight: 600;
+    font-size: 14px;
+    padding: 12px 22px;
+    border-radius: 7px;
+    cursor: pointer;
+  }
+  button.primary:hover { filter: brightness(1.08); }
+  button.primary:disabled { background: var(--accent-dim); color: var(--text-dim); cursor: not-allowed; }
+
+  button.file-btn {
+    background: var(--panel-raised);
+    color: var(--text);
+    border: 1px dashed var(--border);
+    font-family: var(--sans);
+    font-size: 14px;
+    padding: 12px 22px;
+    border-radius: 7px;
+    cursor: pointer;
+    width: 100%;
+  }
+  button.file-btn:hover { border-color: var(--accent); }
+
+  .console {
+    background: #0D0F13;
+    border-top: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 12.5px;
+    color: #A8B0BD;
+    padding: 16px 24px;
+    max-height: 220px;
+    overflow-y: auto;
+    display: none;
+    white-space: pre-wrap;
+  }
+  .console.open { display: block; }
+  .console .line { padding: 1px 0; }
+
+  .result-bar {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 24px;
+    background: rgba(76, 175, 109, 0.08);
+    border-top: 1px solid var(--border);
+  }
+  .result-bar.open { display: flex; }
+  .result-bar span { font-size: 13px; color: var(--success); font-family: var(--mono); }
+  .result-bar a {
+    color: var(--bg);
+    background: var(--success);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 8px 16px;
+    border-radius: 6px;
+  }
+
+  .status-pill {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 10px;
+  }
+  .status-pill.running { color: var(--accent); }
+  .status-pill.running::before { content: "● "; }
+
+  .cache-note {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-top: 12px;
+  }
+
+  .hint { font-size: 12.5px; color: var(--text-dim); margin-top: -8px; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="hero">
+    <div class="eyebrow">Sourcing → Pricing Pipeline</div>
+    <h1>Every listing, priced right.</h1>
+    <div class="subtitle">Pull active LEGO listings from eBay, match them against a local Brickset catalog, and get UPCs ready for MultiSeller Pro. Three steps, run in order.</div>
+  </div>
+
+  <button class="settings-toggle" onclick="toggleSettings()">⚙ API keys</button>
+  <div class="settings-panel" id="settingsPanel">
+    <h3>eBay (Browse API)</h3>
+    <div class="row">
+      <div>
+        <label>Client ID</label>
+        <input type="text" id="ebayClientId" placeholder="DailySav-sellsimi-PRD-...">
+      </div>
+      <div>
+        <label>Client Secret</label>
+        <input type="password" id="ebayClientSecret" placeholder="●●●●●●●●">
+      </div>
+    </div>
+    <h3>Brickset</h3>
+    <label>API key(s) — comma-separated for rotation across multiple free accounts</label>
+    <input type="password" id="bricksetKeys" placeholder="key1, key2, key3">
+    <button class="primary" onclick="saveConfig()">Save keys</button>
+    <span id="configStatus" style="margin-left:10px; font-family: var(--mono); font-size:12px; color: var(--success);"></span>
+  </div>
+  <div style="margin-bottom: 36px;"></div>
+
+  <!-- STEP 1: SCRAPE -->
+  <div class="step">
+    <div class="step-header">
+      <div class="step-num">1</div>
+      <div>
+        <div class="step-title">Scrape eBay</div>
+        <div class="step-desc">Pull active LEGO listings matching a search, filtered by price.</div>
+      </div>
+    </div>
+    <div class="step-body">
+      <label>Search query</label>
+      <input type="text" id="scrapeQuery" value="LEGO retired sets" placeholder="LEGO Star Wars">
+      <div class="row3">
+        <div>
+          <label>Category ID (optional)</label>
+          <input type="text" id="scrapeCategory" value="19006" placeholder="19006">
+        </div>
+        <div>
+          <label>Min price ($)</label>
+          <input type="number" id="scrapeMinPrice" value="30">
+        </div>
+        <div>
+          <label>Max results</label>
+          <input type="number" id="scrapeMaxItems" value="100">
+        </div>
+      </div>
+      <div class="hint">Start small (e.g. 100) to test, then increase — re-running the same search resumes instead of starting over.</div>
+      <button class="primary" id="scrapeBtn" onclick="startScrape()">Start scrape</button>
+      <div class="status-pill" id="scrapeStatus"></div>
+    </div>
+    <div class="console" id="scrapeConsole"></div>
+    <div class="result-bar" id="scrapeResult">
+      <span id="scrapeResultText"></span>
+      <a id="scrapeDownload" href="#">Download CSV</a>
+    </div>
+  </div>
+
+  <!-- STEP 2: SYNC -->
+  <div class="step">
+    <div class="step-header">
+      <div class="step-num">2</div>
+      <div>
+        <div class="step-title">Sync Brickset catalog</div>
+        <div class="step-desc">One-time (or occasional) download of the full LEGO set database, so Step 3 never needs a live API call.</div>
+      </div>
+    </div>
+    <div class="step-body">
+      <button class="primary" id="syncBtn" onclick="startSync()">Sync catalog</button>
+      <div class="status-pill" id="syncStatus"></div>
+      <div class="cache-note" id="cacheNote">Checking local cache…</div>
+    </div>
+    <div class="console" id="syncConsole"></div>
+  </div>
+
+  <!-- STEP 3: ENRICH -->
+  <div class="step">
+    <div class="step-header">
+      <div class="step-num">3</div>
+      <div>
+        <div class="step-title">Enrich with UPCs</div>
+        <div class="step-desc">Upload a listings CSV (from Step 1, or any eBay export) and match it against the local catalog.</div>
+      </div>
+    </div>
+    <div class="step-body">
+      <input type="file" id="enrichFile" accept=".csv" style="display:none" onchange="fileChosen()">
+      <button class="file-btn" id="enrichFileBtn" onclick="document.getElementById('enrichFile').click()">Choose CSV file…</button>
+      <div style="margin-top:16px;">
+        <button class="primary" id="enrichBtn" onclick="startEnrich()" disabled>Enrich CSV</button>
+      </div>
+      <div class="status-pill" id="enrichStatus"></div>
+    </div>
+    <div class="console" id="enrichConsole"></div>
+    <div class="result-bar" id="enrichResult">
+      <span id="enrichResultText"></span>
+      <a id="enrichDownload" href="#">Download enriched CSV</a>
+    </div>
+  </div>
+
+</div>
+
+<script>
+function toggleSettings() {
+  document.getElementById('settingsPanel').classList.toggle('open');
+}
+
+async function saveConfig() {
+  const body = {
+    ebay_client_id: document.getElementById('ebayClientId').value,
+    ebay_client_secret: document.getElementById('ebayClientSecret').value,
+    brickset_keys: document.getElementById('bricksetKeys').value,
+  };
+  await fetch('/api/config', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+  document.getElementById('configStatus').textContent = 'Saved.';
+  setTimeout(() => document.getElementById('configStatus').textContent = '', 2000);
+}
+
+async function loadConfig() {
+  const r = await fetch('/api/config');
+  const cfg = await r.json();
+  document.getElementById('ebayClientId').value = cfg.ebay_client_id || '';
+}
+
+let activePoll = null;
+let currentJob = null;
+
+function setButtonsDisabled(disabled) {
+  document.getElementById('scrapeBtn').disabled = disabled;
+  document.getElementById('syncBtn').disabled = disabled;
+  document.getElementById('enrichBtn').disabled = disabled && currentJob !== 'enrich' ? disabled : document.getElementById('enrichBtn').disabled;
+}
+
+function startPolling(jobType) {
+  currentJob = jobType;
+  const consoleEl = document.getElementById(jobType + 'Console');
+  const statusEl = document.getElementById(jobType + 'Status');
+  consoleEl.classList.add('open');
+  if (activePoll) clearInterval(activePoll);
+
+  activePoll = setInterval(async () => {
+    const r = await fetch('/api/status');
+    const s = await r.json();
+
+    consoleEl.innerHTML = s.logs.map(l => `<div class="line">${escapeHtml(l)}</div>`).join('');
+    consoleEl.scrollTop = consoleEl.scrollHeight;
+
+    if (s.running) {
+      statusEl.textContent = 'Running…';
+      statusEl.className = 'status-pill running';
+    } else if (s.done) {
+      clearInterval(activePoll);
+      statusEl.textContent = s.error ? ('Error: ' + s.error) : 'Done.';
+      statusEl.className = 'status-pill';
+      setButtonsDisabled(false);
+
+      if (jobType === 'scrape' && s.result_file && !s.error) {
+        document.getElementById('scrapeResult').classList.add('open');
+        document.getElementById('scrapeResultText').textContent = 'Saved as ' + s.result_file;
+        document.getElementById('scrapeDownload').href = '/api/download/' + s.result_file;
+      }
+      if (jobType === 'sync') {
+        refreshCacheStats();
+      }
+      if (jobType === 'enrich' && s.result_file && !s.error) {
+        document.getElementById('enrichResult').classList.add('open');
+        document.getElementById('enrichResultText').textContent = 'Saved as ' + s.result_file;
+        document.getElementById('enrichDownload').href = '/api/download/' + s.result_file;
+      }
+    }
+  }, 1000);
+}
+
+function escapeHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+async function startScrape() {
+  setButtonsDisabled(true);
+  document.getElementById('scrapeResult').classList.remove('open');
+  const body = {
+    query: document.getElementById('scrapeQuery').value,
+    category: document.getElementById('scrapeCategory').value,
+    min_price: document.getElementById('scrapeMinPrice').value,
+    max_items: document.getElementById('scrapeMaxItems').value,
+  };
+  const r = await fetch('/api/scrape', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+  if (r.status === 409) { alert('Another job is already running.'); setButtonsDisabled(false); return; }
+  startPolling('scrape');
+}
+
+async function startSync() {
+  setButtonsDisabled(true);
+  const r = await fetch('/api/sync', { method: 'POST' });
+  if (r.status === 409) { alert('Another job is already running.'); setButtonsDisabled(false); return; }
+  startPolling('sync');
+}
+
+function fileChosen() {
+  const f = document.getElementById('enrichFile').files[0];
+  document.getElementById('enrichFileBtn').textContent = f ? f.name : 'Choose CSV file…';
+  document.getElementById('enrichBtn').disabled = !f;
+}
+
+async function startEnrich() {
+  setButtonsDisabled(true);
+  document.getElementById('enrichResult').classList.remove('open');
+  const f = document.getElementById('enrichFile').files[0];
+  const formData = new FormData();
+  formData.append('file', f);
+  const r = await fetch('/api/enrich', { method: 'POST', body: formData });
+  if (r.status === 409) { alert('Another job is already running.'); setButtonsDisabled(false); return; }
+  startPolling('enrich');
+}
+
+async function refreshCacheStats() {
+  const r = await fetch('/api/cache-stats');
+  const s = await r.json();
+  document.getElementById('cacheNote').textContent =
+    s.total > 0 ? `Local catalog: ${s.total.toLocaleString()} sets cached (${s.with_upc.toLocaleString()} with a UPC on file).`
+                 : 'Local catalog is empty — run a sync to populate it.';
+}
+
+loadConfig();
+refreshCacheStats();
+</script>
+</body>
+</html>

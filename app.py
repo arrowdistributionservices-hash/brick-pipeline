@@ -254,4 +254,9 @@ INDEX_HTML = (BASE_DIR / "index_template.html").read_text() if (BASE_DIR / "inde
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5050))
     print(f"Starting Brick Pipeline on port {port}")
-    app.run(host="0.0.0.0", port=port, debug=False)
+    try:
+        from waitress import serve
+        serve(app, host="0.0.0.0", port=port)
+    except ImportError:
+        # Fallback for local dev if waitress isn't installed yet
+        app.run(host="0.0.0.0", port=port, debug=False)

@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+config.json
+lego_upc_cache.sqlite
+sync_progress.json
+outputs/

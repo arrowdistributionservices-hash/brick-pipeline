@@ -34,6 +34,8 @@ from datetime import datetime
 
 import requests
 
+import upcitemdb_client
+
 BRICKSET_API = "https://brickset.com/api/v3.asmx/getSets"
 DB_PATH = Path(__file__).parent / "lego_upc_cache.sqlite"
 
@@ -79,31 +81,64 @@ def init_db() -> sqlite3.Connection:
         conn.execute("ALTER TABLE lego_sets ADD COLUMN ean TEXT")
     if "source" not in cols:
         conn.execute("ALTER TABLE lego_sets ADD COLUMN source TEXT")
+    # Tracks whether the upcitemdb fallback has already been attempted for a
+    # set, so a failed fallback isn't retried every run (the trial tier only
+    # allows ~40 searches/day).
+    if "upcitemdb_tried" not in cols:
+        conn.execute("ALTER TABLE lego_sets ADD COLUMN upcitemdb_tried INTEGER DEFAULT 0")
     conn.commit()
     return conn
 
 
 def cache_get(conn: sqlite3.Connection, set_number: str):
     row = conn.execute(
-        "SELECT found, name, upc, ean FROM lego_sets WHERE set_number = ?",
+        "SELECT found, name, upc, ean, source, upcitemdb_tried FROM lego_sets WHERE set_number = ?",
         (set_number,),
     ).fetchone()
     if row is None:
         return None
-    found, name, upc, ean = row
-    return {"found": bool(found), "name": name, "upc": upc, "ean": ean}
+    found, name, upc, ean, source, upcitemdb_tried = row
+    return {
+        "found": bool(found), "name": name, "upc": upc, "ean": ean,
+        "source": source, "upcitemdb_tried": bool(upcitemdb_tried),
+    }
 
 
-def cache_set(conn: sqlite3.Connection, set_number: str, found: bool, name: str, upc: str, ean: str):
+def cache_set(conn: sqlite3.Connection, set_number: str, found: bool, name: str,
+              upc: str, ean: str, source: str = "brickset"):
     conn.execute(
         """
         INSERT INTO lego_sets (set_number, found, name, upc, ean, source, looked_up_at)
-        VALUES (?, ?, ?, ?, ?, 'brickset', ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(set_number) DO UPDATE SET
             found=excluded.found, name=excluded.name, upc=excluded.upc,
             ean=excluded.ean, source=excluded.source, looked_up_at=excluded.looked_up_at
         """,
-        (set_number, int(found), name, upc, ean, datetime.utcnow().isoformat()),
+        (set_number, int(found), name, upc, ean, source, datetime.utcnow().isoformat()),
+    )
+    conn.commit()
+
+
+def cache_update_upc(conn: sqlite3.Connection, set_number: str, name: str,
+                     upc: str, ean: str, source: str):
+    """Fill in a UPC found by a fallback source, without disturbing the
+    original Brickset row's found/name if we already had them."""
+    conn.execute(
+        """
+        UPDATE lego_sets SET
+            found=1, upc=?, ean=?, source=?, upcitemdb_tried=1,
+            name=COALESCE(NULLIF(name, ''), ?), looked_up_at=?
+        WHERE set_number=?
+        """,
+        (upc, ean, source, name, datetime.utcnow().isoformat(), set_number),
+    )
+    conn.commit()
+
+
+def cache_mark_upcitemdb_tried(conn: sqlite3.Connection, set_number: str):
+    conn.execute(
+        "UPDATE lego_sets SET upcitemdb_tried=1 WHERE set_number=?",
+        (set_number,),
     )
     conn.commit()
 
@@ -191,12 +226,24 @@ def enrich_csv(input_path: str):
         for i in range(1, 6)
     ]
     keys = [k for k in keys if k]
-    if not keys:
-        print("ERROR: set at least BRICKSET_API_KEY_1 (and optionally _2, _3...) environment variable(s).")
+
+    # upcitemdb fallback: on by default, disable with UPCITEMDB_FALLBACK=0.
+    fallback_enabled = os.environ.get("UPCITEMDB_FALLBACK", "1").strip() not in ("0", "false", "no", "")
+    upc_client = upcitemdb_client.UpcItemDbClient() if fallback_enabled else None
+
+    client = BricksetClient(keys) if keys else None
+    if client:
+        print(f"Using {len(keys)} Brickset API key(s) for rotation.")
+    else:
+        print("No Brickset API keys set — relying on cache" +
+              (" and upcitemdb fallback." if upc_client else " only."))
+    if upc_client:
+        print(f"upcitemdb fallback enabled ({upc_client.tier}).")
+
+    if not client and not upc_client:
+        print("ERROR: nothing to enrich with. Set BRICKSET_API_KEY_1 or enable the upcitemdb fallback.")
         sys.exit(1)
 
-    print(f"Using {len(keys)} Brickset API key(s) for rotation.")
-    client = BricksetClient(keys)
     conn = init_db()
 
     in_path = Path(input_path)
@@ -208,19 +255,22 @@ def enrich_csv(input_path: str):
             print("ERROR: CSV must have a 'title' column.")
             sys.exit(1)
         rows = list(reader)
-        fieldnames = list(reader.fieldnames) + ["matched_set_number", "upc", "ean", "brickset_name"]
+        fieldnames = list(reader.fieldnames) + ["matched_set_number", "upc", "ean", "brickset_name", "upc_source"]
 
     matched = 0
     not_found = 0
     api_calls = 0
     cache_hits = 0
+    upcitemdb_hits = 0
+    upcitemdb_calls = 0
 
     for i, row in enumerate(rows, 1):
         title = row.get("title", "")
         set_number = extract_set_number(title)
 
         if not set_number:
-            row["matched_set_number"], row["upc"], row["ean"], row["brickset_name"] = "", "", "", ""
+            row["matched_set_number"] = ""
+            row["upc"], row["ean"], row["brickset_name"], row["upc_source"] = "", "", "", ""
             not_found += 1
             print(f"[{i}/{len(rows)}] no set number found in: {title[:60]}")
             continue
@@ -229,24 +279,60 @@ def enrich_csv(input_path: str):
         if cached is not None:
             cache_hits += 1
             result = cached
-        else:
+        elif client:
             result = client.lookup(set_number)
             api_calls += 1
             cache_set(conn, set_number, result["found"], result.get("name"), result.get("upc"), result.get("ean"))
             time.sleep(0.3)
+        else:
+            # No cache entry and no Brickset client — nothing primary to try.
+            result = {"found": False, "name": None, "upc": None, "ean": None,
+                      "source": None, "upcitemdb_tried": False}
 
         row["matched_set_number"] = set_number
+        source = result.get("source") or ("brickset" if result.get("upc") else "")
+        origin = "cache" if cached else "api"  # where the primary result came from
+        logged = False
 
-        if result["found"] and result.get("upc"):
+        # --- upcitemdb fallback: only when we still have no UPC, and only
+        #     once per set (unless the daily quota is already spent).
+        if (not result.get("upc")) and upc_client and not upc_client.exhausted \
+                and not result.get("upcitemdb_tried"):
+            name_hint = result.get("name") or title
+            fb = upc_client.find_upc(set_number, name_hint)
+            upcitemdb_calls = upc_client.calls_made
+            if fb["found"]:
+                result = {**result, "found": True, "upc": fb["upc"], "ean": fb.get("ean"),
+                          "name": result.get("name") or fb.get("name")}
+                source = "upcitemdb"
+                upcitemdb_hits += 1
+                cache_update_upc(conn, set_number, result.get("name") or "",
+                                 fb["upc"] or "", fb.get("ean") or "", "upcitemdb")
+                print(f"[{i}/{len(rows)}] {set_number} -> UPC {fb['upc']} | {result.get('name')} (upcitemdb)")
+                logged = True
+            else:
+                # Record the attempt so we don't burn quota retrying it.
+                if cached is not None:
+                    cache_mark_upcitemdb_tried(conn, set_number)
+                if fb["reason"] == "quota exhausted":
+                    print(f"[{i}/{len(rows)}] {set_number} -> not found (upcitemdb quota reached)")
+                else:
+                    print(f"[{i}/{len(rows)}] {set_number} -> not found (brickset + upcitemdb: {fb['reason']})")
+                logged = True
+
+        if result.get("upc"):
             row["upc"] = result.get("upc") or ""
             row["ean"] = result.get("ean") or ""
             row["brickset_name"] = result.get("name") or ""
+            row["upc_source"] = source
             matched += 1
-            print(f"[{i}/{len(rows)}] {set_number} -> UPC {result.get('upc')} | {result.get('name')} ({'cache' if cached else 'api'})")
+            if not logged:
+                print(f"[{i}/{len(rows)}] {set_number} -> UPC {result.get('upc')} | {result.get('name')} ({source} {origin})")
         else:
-            row["upc"], row["ean"], row["brickset_name"] = "", "", ""
+            row["upc"], row["ean"], row["brickset_name"], row["upc_source"] = "", "", "", ""
             not_found += 1
-            print(f"[{i}/{len(rows)}] {set_number} -> not found ({'cache' if cached else 'api'})")
+            if not logged:
+                print(f"[{i}/{len(rows)}] {set_number} -> not found ({origin})")
 
     with open(out_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
@@ -255,7 +341,11 @@ def enrich_csv(input_path: str):
 
     print()
     print(f"Done. {matched} matched, {not_found} not found.")
-    print(f"API calls made: {api_calls} | Cache hits: {cache_hits}")
+    print(f"Brickset API calls: {api_calls} | Cache hits: {cache_hits}")
+    if upc_client:
+        print(f"upcitemdb fallback: {upcitemdb_hits} filled from {upcitemdb_calls} search call(s).")
+        if upc_client.exhausted:
+            print("upcitemdb daily quota was reached — re-run tomorrow to fill more (results are cached).")
     print(f"Output written to: {out_path}")
 
 

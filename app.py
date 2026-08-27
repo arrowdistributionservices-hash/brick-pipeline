@@ -29,8 +29,16 @@ import bulk_sync_brickset
 import enrich_brickset
 
 BASE_DIR = Path(__file__).parent
-CONFIG_PATH = BASE_DIR / "config.json"
-OUTPUT_DIR = BASE_DIR / "outputs"
+# DATA_DIR holds everything that must survive a redeploy: the SQLite cache,
+# config.json, sync progress, and generated outputs. On Railway this points at
+# a mounted volume (set DATA_DIR=/data); locally it defaults to BASE_DIR so the
+# app still runs with no configuration.
+DATA_DIR = Path(os.environ.get("DATA_DIR", BASE_DIR))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+CONFIG_PATH = DATA_DIR / "config.json"
+DB_PATH = DATA_DIR / "lego_upc_cache.sqlite"
+PROGRESS_PATH = DATA_DIR / "sync_progress.json"
+OUTPUT_DIR = DATA_DIR / "outputs"
 OUTPUT_DIR.mkdir(exist_ok=True)
 
 app = Flask(__name__)
@@ -42,12 +50,12 @@ app = Flask(__name__)
 
 def load_config() -> dict:
     if CONFIG_PATH.exists():
-        return json.loads(CONFIG_PATH.read_text())
+        return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
     return {"ebay_client_id": "", "ebay_client_secret": "", "brickset_keys": []}
 
 
 def save_config(cfg: dict):
-    CONFIG_PATH.write_text(json.dumps(cfg, indent=2))
+    CONFIG_PATH.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
 
 
 def apply_config_to_env():
@@ -135,15 +143,15 @@ def job_scrape(query, category, min_price, max_price, max_items, out_name):
 
 def job_sync():
     apply_config_to_env()
-    bulk_sync_brickset.DB_PATH = BASE_DIR / "lego_upc_cache.sqlite"
-    bulk_sync_brickset.PROGRESS_PATH = BASE_DIR / "sync_progress.json"
+    bulk_sync_brickset.DB_PATH = DB_PATH
+    bulk_sync_brickset.PROGRESS_PATH = PROGRESS_PATH
     bulk_sync_brickset.main()
     return None
 
 
 def job_enrich(in_name):
     apply_config_to_env()
-    enrich_brickset.DB_PATH = BASE_DIR / "lego_upc_cache.sqlite"
+    enrich_brickset.DB_PATH = DB_PATH
     in_path = OUTPUT_DIR / in_name
     enrich_brickset.enrich_csv(str(in_path))
     out_name = in_path.stem + "_with_upcs.csv"
@@ -239,7 +247,7 @@ def api_download(filename):
 @app.route("/api/cache-stats")
 def api_cache_stats():
     import sqlite3
-    db_path = BASE_DIR / "lego_upc_cache.sqlite"
+    db_path = DB_PATH
     if not db_path.exists():
         return jsonify({"total": 0, "with_upc": 0})
     conn = sqlite3.connect(db_path)
@@ -248,7 +256,7 @@ def api_cache_stats():
     return jsonify({"total": total, "with_upc": with_upc})
 
 
-INDEX_HTML = (BASE_DIR / "index_template.html").read_text() if (BASE_DIR / "index_template.html").exists() else "<h1>index_template.html missing</h1>"
+INDEX_HTML = (BASE_DIR / "index_template.html").read_text(encoding="utf-8") if (BASE_DIR / "index_template.html").exists() else "<h1>index_template.html missing</h1>"
 
 
 if __name__ == "__main__":
